@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Enviar fotos y vídeos a Cécile</title>
+<style>
+  :root { --ink:#1f1d1a; --soft:#6b665e; --line:#e6e1d8; --bg:#faf8f4; --accent:#1f1d1a; --ok:#2e7d4f; --err:#b3261e; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:32px 20px 48px; }
+  h1 { font-size:30px; line-height:1.2; margin:0 0 10px; letter-spacing:-.01em; }
+  p.lead { font-size:19px; line-height:1.45; color:var(--soft); margin:0 0 28px; }
+  .btn { display:block; width:100%; border:0; border-radius:16px; padding:22px 20px; font-size:21px; font-weight:600;
+    cursor:pointer; text-align:center; font-family:inherit; }
+  .btn-main { background:var(--accent); color:#fff; }
+  .btn-main:disabled { opacity:.35; cursor:default; }
+  .btn-link { background:none; color:var(--ink); text-decoration:underline; font-size:18px; font-weight:500; padding:16px; margin-top:6px; }
+  input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+  .pick { display:block; border:2px dashed #cfc8bb; border-radius:16px; padding:28px 18px; text-align:center;
+    font-size:20px; font-weight:600; background:#fff; cursor:pointer; margin-bottom:18px; }
+  .pick small { display:block; font-weight:400; color:var(--soft); font-size:16px; margin-top:6px; }
+  ul.files { list-style:none; padding:0; margin:0 0 22px; }
+  ul.files li { display:flex; justify-content:space-between; gap:12px; padding:12px 2px; border-bottom:1px solid var(--line); font-size:17px; }
+  ul.files li span.n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  ul.files li span.s { color:var(--soft); white-space:nowrap; }
+  ul.files li.bad span.s { color:var(--err); }
+  .bar { height:18px; background:#ebe6dc; border-radius:99px; overflow:hidden; margin:8px 0 14px; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .big { font-size:40px; font-weight:700; margin:6px 0; }
+  .status { font-size:19px; line-height:1.45; }
+  .hint { font-size:17px; color:var(--soft); line-height:1.45; margin-top:18px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .done { text-align:center; padding-top:20px; }
+  .done .check { width:96px; height:96px; border-radius:50%; background:var(--ok); color:#fff; font-size:56px; line-height:96px; margin:0 auto 20px; }
+  .msg-err { color:var(--err); font-size:18px; line-height:1.45; margin:0 0 18px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <!-- CARGANDO -->
+  <section id="s-load">
+    <p class="lead">Cargando…</p>
+  </section>
+
+  <!-- ENLACE NO VÁLIDO -->
+  <section id="s-bad" hidden>
+    <h1>Este enlace no está activo</h1>
+    <p class="lead">Pide a Cécile tu enlace para enviarle fotos y vídeos.</p>
+  </section>
+
+  <!-- PASO 1: elegir -->
+  <section id="s-pick" hidden>
+    <h1 id="hello">Hola</h1>
+    <p class="lead">Envía tus fotos y vídeos a Cécile. Puedes elegir varios a la vez.</p>
+    <label class="pick" for="file">
+      📷 Elegir fotos y vídeos
+      <small>Vídeos de hasta 2 GB</small>
+    </label>
+    <input id="file" type="file" multiple accept="image/*,video/*">
+    <p id="pick-err" class="msg-err" hidden></p>
+    <ul id="list" class="files"></ul>
+    <button id="send" class="btn btn-main" disabled>Enviar</button>
+  </section>
+
+  <!-- PASO 2: subiendo -->
+  <section id="s-up" hidden>
+    <h1>Enviando…</h1>
+    <div class="big" id="pct">0 %</div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="status" id="status">Preparando…</div>
+    <div class="hint">⚠️ Deja esta página abierta y el móvil desbloqueado hasta que termine.<br>Si se corta internet, espera: seguirá sola cuando vuelva la conexión.<br>Si se cierra la página, vuelve a abrir el enlace y elige los mismos archivos: seguirá donde se quedó.</div>
+  </section>
+
+  <!-- PASO 3: terminado -->
+  <section id="s-done" class="done" hidden>
+    <div class="check">✓</div>
+    <h1>¡Listo!</h1>
+    <p class="lead" id="done-text">Cécile ya tiene tus archivos.</p>
+    <button id="again" class="btn btn-link">Enviar más</button>
+  </section>
+
+  <!-- ERROR -->
+  <section id="s-err" hidden>
+    <h1>Algo no ha ido bien</h1>
+    <p class="msg-err" id="err-text"></p>
+    <button id="retry" class="btn btn-main">Volver a intentar</button>
+  </section>
+</main>
+
+<script>
+const EXEC = 'https://script.google.com/macros/s/AKfycbya5WccQ1TSrSzi0rldFfxFji1z7cSRfBkMmG4zhlz8mxDvcpNYFlk2QlrArle7kUph/exec';
+const CODE = (new URLSearchParams(location.search).get('k') || '').trim();
+const CFG = { code: CODE, name: '', maxBytes: 0, maxFiles: 50, imageExt: [], videoExt: [] };
+const CHUNK_DIRECT = 16 * 1024 * 1024;   // trozos de 16 MB (múltiplo de 256 KB)
+const CHUNK_PROXY  =  8 * 1024 * 1024;   // trozos de 8 MB por el servidor
+const MAX_RETRIES  = 12;
+let mode = 'direct';                       // 'direct' = navegador → Google; 'proxy' = a través del servidor
+let files = [];
+let wakeLock = null;
+let uploading = false;
+window.__stats = { mode: null, chunks: 0, retries: 0, switchedToProxy: false, files: [] };
+
+const $ = id => document.getElementById(id);
+
+/* ---------- elegir archivos ---------- */
+let ALLOWED = new Set();
+function isAllowed(f) {
+  if (/^(image|video)\//.test(f.type)) return true;
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  return ALLOWED.has(ext);
+}
+function fmt(b) {
+  if (b >= 1024 ** 3) return (b / 1024 ** 3).toFixed(2).replace('.', ',') + ' GB';
+  if (b >= 1024 ** 2) return Math.round(b / 1024 ** 2) + ' MB';
+  return Math.max(1, Math.round(b / 1024)) + ' KB';
+}
+$('file').addEventListener('change', e => {
+  const picked = Array.from(e.target.files || []);
+  const err = [];
+  files = [];
+  $('list').innerHTML = '';
+  picked.forEach(f => {
+    const li = document.createElement('li');
+    let note = fmt(f.size);
+    if (!isAllowed(f)) { note = 'No es foto ni vídeo'; li.className = 'bad'; }
+    else if (f.size > CFG.maxBytes) { note = 'Demasiado grande'; li.className = 'bad'; }
+    else if (f.size === 0) { note = 'Vacío'; li.className = 'bad'; }
+    else files.push(f);
+    li.innerHTML = '<span class="n"></span><span class="s"></span>';
+    li.querySelector('.n').textContent = f.name;
+    li.querySelector('.s').textContent = note;
+    $('list').appendChild(li);
+  });
+  if (files.length > CFG.maxFiles) { err.push('Puedes enviar como máximo ' + CFG.maxFiles + ' archivos al día.'); files = files.slice(0, CFG.maxFiles); }
+  if (picked.length && files.length < picked.length) err.push('Algunos archivos no se enviarán (marcados en rojo).');
+  $('pick-err').textContent = err.join(' ');
+  $('pick-err').hidden = !err.length;
+  $('send').disabled = !files.length;
+  $('send').textContent = files.length ? 'Enviar ' + files.length + (files.length === 1 ? ' archivo' : ' archivos') : 'Enviar';
+});
+
+/* ---------- llamadas al servidor ---------- */
+// Todas las llamadas van al pequeño servidor (Apps Script) sin cookies ni cuenta de Google.
+async function run(fn, ...args) {
+  let res;
+  try {
+    res = await fetch(EXEC, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args }),
+      credentials: 'omit',
+      redirect: 'follow',
+      cache: 'no-store',
+    });
+  } catch (e) { throw new Error('RED'); }
+  let data;
+  try { data = await res.json(); } catch (e) { throw new Error('RED'); }
+  if (!data.ok) throw new Error(data.error || 'ERROR_SERVIDOR');
+  return data.result;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function errCode(e) {
+  const m = String((e && e.message) || e || '');
+  const k = ['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'EXPIRADO', 'ARCHIVO_VACIO'].find(c => m.indexOf(c) !== -1);
+  return k || 'RED';
+}
+const FATAL = new Set(['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'ARCHIVO_VACIO']);
+const MESSAGES = {
+  ENLACE_NO_VALIDO: 'Este enlace ya no está activo. Pide a Cécile un enlace nuevo.',
+  LIMITE_DIARIO: 'Hoy ya se ha llegado al máximo de archivos. Prueba mañana o avisa a Cécile.',
+  TIPO_NO_PERMITIDO: 'Solo se pueden enviar fotos y vídeos.',
+  DEMASIADO_GRANDE: 'Un archivo pesa más de 2 GB.',
+  ARCHIVO_VACIO: 'Un archivo está vacío.',
+  RED: 'Parece que se ha cortado internet. Comprueba tu conexión y pulsa «Volver a intentar»: seguirá donde se quedó.',
+  EXPIRADO: 'La subida ha tardado demasiado. Pulsa «Volver a intentar».',
+};
+
+/* ---------- envío de un trozo ---------- */
+function putDirect(url, file, start, end, onBytes) {
+  return new Promise((ok, ko) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url, true);
+    xhr.setRequestHeader('Content-Range', 'bytes ' + start + '-' + (end - 1) + '/' + file.size);
+    xhr.upload.onprogress = ev => onBytes(start + ev.loaded);
+    xhr.onload = () => {
+      if (xhr.status === 200 || xhr.status === 201) {
+        try { ok({ done: true, fileId: JSON.parse(xhr.responseText).id }); } catch (e) { ko({ status: xhr.status }); }
+      } else if (xhr.status === 308) {
+        const range = xhr.getResponseHeader('Range');
+        ok({ done: false, next: range ? parseInt(range.split('-')[1], 10) + 1 : null });
+      } else ko({ status: xhr.status });
+    };
+    xhr.onerror = () => ko({ status: 0 });
+    xhr.ontimeout = () => ko({ status: 0 });
+    xhr.timeout = 10 * 60 * 1000;
+    xhr.send(file.slice(start, end));
+  });
+}
+function readB64(blob) {
+  return new Promise((ok, ko) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1] || '');
+    r.onerror = () => ko(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+async function putProxy(up, file, start, end, onBytes) {
+  const b64 = await readB64(file.slice(start, end));
+  const res = await run('uploadChunk', CFG.code, up.uploadId, start, b64);
+  onBytes(end);
+  return res;
+}
+async function waitOnline() {
+  while (!navigator.onLine) await sleep(2000);
+}
+
+/* ---------- subida de un archivo completo ---------- */
+async function uploadFile(file, batchId, onBytes) {
+  const t0 = Date.now();
+  // ¿Ya empezamos a subir este mismo archivo antes (corte, página cerrada)? Entonces seguimos donde se quedó.
+  const key = resumeKey(file);
+  let up = loadResume(key), offset = 0, result = null;
+  if (up) {
+    try {
+      const st = await run('uploadStatus', CFG.code, up.uploadId);
+      if (st.done) result = st; else offset = st.next;
+      window.__stats.resumedFrom = offset;
+      onBytes(offset);
+    } catch (e) { up = null; clearResume(key); }
+  }
+  if (!up) {
+    up = await withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size }, location.origin, batchId));
+    saveResume(key, up);
+  }
+  let fails = 0, directFails0 = 0;
+  while (!result) {
+    const chunk = mode === 'direct' ? CHUNK_DIRECT : CHUNK_PROXY;
+    const end = Math.min(offset + chunk, file.size);
+    try {
+      const res = mode === 'direct'
+        ? await putDirect(up.url, file, offset, end, onBytes)
+        : await putProxy(up, file, offset, end, onBytes);
+      window.__stats.chunks++;
+      fails = 0;
+      if (res.done) { result = res; break; }
+      if (res.next === null) {           // el navegador no puede leer hasta dónde llegó: preguntamos al servidor
+        const st = await run('uploadStatus', CFG.code, up.uploadId);
+        if (st.done) { result = st; break; }
+        offset = st.next;
+      } else offset = res.next;
+      onBytes(offset);
+    } catch (e) {
+      const code = e && e.status !== undefined ? 'RED' : errCode(e);
+      if (FATAL.has(code)) throw e;
+      fails++; window.__stats.retries++;
+      // Si el primer envío directo falla siempre con conexión, el navegador lo bloquea: pasamos al plan B.
+      if (mode === 'direct' && offset === 0 && e && e.status === 0 && navigator.onLine) {
+        directFails0++;
+        if (directFails0 >= 2) { mode = 'proxy'; window.__stats.switchedToProxy = true; fails = 0; continue; }
+      }
+      if (fails > MAX_RETRIES) throw e;
+      $('status').textContent = 'Conexión inestable… reintentando (' + fails + ')';
+      await waitOnline();
+      await sleep(Math.min(30000, 1000 * 2 ** Math.min(fails, 5)));
+      try {
+        const st = await run('uploadStatus', CFG.code, up.uploadId);
+        if (st.done) { result = st; break; }
+        offset = st.next;
+        onBytes(offset);
+      } catch (e2) {
+        if (errCode(e2) === 'EXPIRADO') { clearResume(key); throw e2; }
+      }
+    }
+  }
+  await withRetry(() => run('finishUpload', CFG.code, up.uploadId, result.fileId, batchId));
+  clearResume(key);
+  window.__stats.mode = mode;
+  window.__stats.files.push({ name: file.name, size: file.size, seconds: Math.round((Date.now() - t0) / 1000), mode: mode });
+}
+/* Memoria de subidas a medias (en el propio móvil, 5 horas) */
+function resumeKey(f) { return 'ec_up_' + CFG.code.slice(0, 12) + '_' + f.name + '_' + f.size + '_' + (f.lastModified || 0); }
+function loadResume(k) {
+  try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && Date.now() - v.ts < 5 * 3600 * 1000 ? v : null; } catch (e) { return null; }
+}
+function saveResume(k, up) { try { localStorage.setItem(k, JSON.stringify({ uploadId: up.uploadId, url: up.url, ts: Date.now() })); } catch (e) {} }
+function clearResume(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+async function withRetry(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) {
+      if (FATAL.has(errCode(e)) || i >= 5) throw e;
+      await waitOnline();
+      await sleep(1500 * (i + 1));
+    }
+  }
+}
+
+/* ---------- envío completo ---------- */
+function show(id) { ['s-load', 's-bad', 's-pick', 's-up', 's-done', 's-err'].forEach(s => $(s).hidden = s !== id); window.scrollTo(0, 0); }
+
+async function sendAll() {
+  if (!files.length || uploading) return;
+  uploading = true;
+  show('s-up');
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  const total = files.reduce((a, f) => a + f.size, 0);
+  let doneBytes = 0;
+  const batchId = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  let sent = 0;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      $('status').textContent = files.length > 1 ? 'Archivo ' + (i + 1) + ' de ' + files.length : 'Enviando tu archivo…';
+      await uploadFile(f, batchId, b => {
+        const p = Math.min(99, Math.floor(((doneBytes + b) / total) * 100));
+        $('pct').textContent = p + ' %';
+        $('bar').style.width = p + '%';
+      });
+      doneBytes += f.size;
+      sent++;
+    }
+    $('pct').textContent = '100 %'; $('bar').style.width = '100%';
+    try { await withRetry(() => run('notifyDone', CFG.code, batchId)); } catch (e) {}
+    $('done-text').textContent = 'Cécile ya tiene ' + (sent === 1 ? 'tu archivo' : 'tus ' + sent + ' archivos') + '. ¡Gracias!';
+    show('s-done');
+  } catch (e) {
+    if (sent) { try { await run('notifyDone', CFG.code, batchId); } catch (e2) {} }
+    const code = e && e.status !== undefined ? 'RED' : errCode(e);
+    $('err-text').textContent = (sent ? 'Se han enviado ' + sent + ' de ' + files.length + '. ' : '') + MESSAGES[code];
+    files = files.slice(sent);
+    show('s-err');
+  } finally {
+    uploading = false;
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  }
+}
+$('send').addEventListener('click', sendAll);
+$('retry').addEventListener('click', () => { if (!CFG.name) init(); else if (files.length) sendAll(); else show('s-pick'); });
+$('again').addEventListener('click', () => {
+  files = []; $('file').value = ''; $('list').innerHTML = ''; $('send').disabled = true; $('send').textContent = 'Enviar';
+  show('s-pick');
+});
+window.addEventListener('beforeunload', e => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', async () => {
+  if (uploading && document.visibilityState === 'visible' && navigator.wakeLock && !wakeLock) {
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+});
+
+/* ---------- inicio: comprobar el enlace ---------- */
+async function init() {
+  show('s-load');
+  if (!/^[a-f0-9]{64}$/.test(CODE)) { show('s-bad'); return; }
+  try {
+    const c = await withRetry(() => run('getConfig', CODE));
+    Object.assign(CFG, c);
+    ALLOWED = new Set([].concat(CFG.imageExt, CFG.videoExt));
+    $('hello').textContent = 'Hola, ' + CFG.name + ' 👋';
+    show('s-pick');
+  } catch (e) {
+    if (errCode(e) === 'ENLACE_NO_VALIDO') { show('s-bad'); return; }
+    $('err-text').textContent = MESSAGES.RED;
+    show('s-err');
+  }
+}
+init();
+</script>
+</body>
+</html>
