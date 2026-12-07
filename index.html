@@ -254,7 +254,9 @@ async function uploadFile(file, batchId, onBytes) {
   while (!result) {
     const chunk = mode === 'direct' ? CHUNK_DIRECT : CHUNK_PROXY;
     const end = Math.min(offset + chunk, file.size);
-    const buf = await readChunk(file, offset, end);      // ILEGIBLE → este archivo no se puede enviar
+    // En directo se envía el trozo tal cual (algunos móviles no dejan "leerlo" pero sí enviarlo).
+    // Por el servidor hay que leerlo: si el móvil no deja, ILEGIBLE → este archivo no se puede enviar.
+    const buf = mode === 'direct' ? file.slice(offset, end) : await readChunk(file, offset, end);
     try {
       const res = mode === 'direct'
         ? await putDirect(up.url, file, offset, end, buf, onBytes)
