@@ -245,7 +245,11 @@ async function uploadFile(file, batchId, onBytes) {
       onBytes(offset);
     } catch (e) { up = null; clearResume(key); }
   }
-  if (!up) { up = await startSession(file, batchId); saveResume(key, up); }
+  if (!up) {
+    up = await startSession(file, batchId);
+    if (up.duplicate) return 'dup';      // Cécile ya tiene este archivo: no se vuelve a subir
+    saveResume(key, up);
+  }
   let fails = 0, directFails = 0, restarted = false;
   while (!result) {
     const chunk = mode === 'direct' ? CHUNK_DIRECT : CHUNK_PROXY;
@@ -273,7 +277,9 @@ async function uploadFile(file, batchId, onBytes) {
         // La sesión de Google ya no existe: empezamos este archivo de nuevo (una sola vez).
         if ((http === 404 || http === 410) && !restarted) {
           restarted = true; clearResume(key);
-          up = await startSession(file, batchId); saveResume(key, up);
+          up = await startSession(file, batchId);
+          if (up.duplicate) return 'dup';
+          saveResume(key, up);
           offset = 0; onBytes(0); continue;
         }
         // Google rechaza el envío directo con conexión: plan B, a través del servidor.
@@ -307,6 +313,7 @@ async function uploadFile(file, batchId, onBytes) {
   await withRetry(() => run('finishUpload', CFG.code, up.uploadId, result.fileId, batchId));
   clearResume(key);
   window.__stats.files.push({ name: file.name, size: file.size, seconds: Math.round((Date.now() - t0) / 1000), mode: mode });
+  return 'ok';
 }
 /* Memoria de subidas a medias (en el propio móvil, 5 horas) */
 function resumeKey(f) { return 'ec_up_' + CFG.code.slice(0, 12) + '_' + f.name + '_' + f.size + '_' + (f.lastModified || 0); }
@@ -342,17 +349,17 @@ async function sendAll() {
   let doneBytes = 0;
   const batchId = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
   let sent = 0, stop = null, stopAt = files.length;
-  const failed = [];
+  const failed = [], dups = [];
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     $('status').textContent = files.length > 1 ? 'Archivo ' + (i + 1) + ' de ' + files.length : 'Enviando tu archivo…';
     try {
-      await uploadFile(f, batchId, b => {
+      const r = await uploadFile(f, batchId, b => {
         const p = Math.min(99, Math.floor(((doneBytes + b) / total) * 100));
         $('pct').textContent = p + ' %';
         $('bar').style.width = p + '%';
       });
-      sent++;
+      if (r === 'dup') dups.push(f.name); else sent++;
     } catch (e) {
       const code = e && e.status !== undefined ? 'RED' : errCode(e);
       if (STOP_ALL.has(code) || (code === 'RED' && !navigator.onLine)) { stop = code; stopAt = i; break; }
@@ -361,13 +368,14 @@ async function sendAll() {
     doneBytes += f.size;
   }
   if (sent || failed.length) {
-    const info = failed.map(x => ({ n: x.file.name, r: x.reason }));
+    const info = failed.map(x => ({ n: x.file.name, r: x.reason })).concat(dups.map(d => ({ n: d, r: 'DUPLICADO' })));
     try { await withRetry(() => run('notifyDone', CFG.code, batchId, info)); } catch (e) {}
   }
   uploading = false;
   if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
 
   const n = files.length;
+  const dupText = dups.length ? (dups.length === 1 ? ' 1 archivo ya lo tenía Cécile y no se ha vuelto a enviar.' : ' ' + dups.length + ' archivos ya los tenía Cécile y no se han vuelto a enviar.') : '';
   if (stop) {
     $('err-text').textContent = (sent ? 'Se han enviado ' + sent + ' de ' + n + '. ' : '') + MESSAGES[stop];
     files = failed.map(x => x.file).concat(files.slice(stopAt));
@@ -377,12 +385,14 @@ async function sendAll() {
     const unreadable = failed.some(x => x.reason === 'ILEGIBLE');
     $('err-text').textContent = (sent ? 'Se han enviado ' + sent + ' de ' + n + '. ' : '') +
       (failed.length === 1 ? 'Este archivo no se ha podido enviar: ' : 'Estos archivos no se han podido enviar: ') + names + '. ' +
-      (unreadable ? MESSAGES.ILEGIBLE : 'Pulsa «Volver a intentar» para enviarlos otra vez.');
+      (unreadable ? MESSAGES.ILEGIBLE : 'Pulsa «Volver a intentar» para enviarlos otra vez.') + dupText;
     files = failed.map(x => x.file);
     show('s-err');
   } else {
     $('pct').textContent = '100 %'; $('bar').style.width = '100%';
-    $('done-text').textContent = 'Cécile ya tiene ' + (sent === 1 ? 'tu archivo' : 'tus ' + sent + ' archivos') + '. ¡Gracias!';
+    $('done-text').textContent = sent
+      ? 'Cécile ya tiene ' + (sent === 1 ? 'tu archivo' : 'tus ' + sent + ' archivos') + '. ¡Gracias!' + dupText
+      : 'Cécile ya tenía ' + (dups.length === 1 ? 'este archivo' : 'estos archivos') + ': no hacía falta volver a enviarlos. ¡Gracias!';
     show('s-done');
   }
 }
