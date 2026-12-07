@@ -87,6 +87,7 @@
   <section id="s-err" hidden>
     <h1>Algo no ha ido bien</h1>
     <p class="msg-err" id="err-text"></p>
+    <p id="err-tech" style="font-size:12px;color:#888;word-break:break-all"></p>
     <button id="retry" class="btn btn-main">Volver a intentar</button>
   </section>
 </main>
@@ -183,11 +184,12 @@ const MESSAGES = {
 // Leemos el trozo del móvil ANTES de enviarlo: si el móvil no deja leer el archivo
 // (p. ej. un vídeo que solo está en la nube de Google Fotos), lo sabemos y no culpamos a internet.
 async function readChunk(file, start, end) {
+  let last = '';
   for (let i = 0; i < 3; i++) {
     try { return await file.slice(start, end).arrayBuffer(); }
-    catch (e) { await sleep(1500); }
+    catch (e) { last = ((e && e.name) || '') + ' ' + ((e && e.message) || '').slice(0, 60); await sleep(1500); }
   }
-  throw new Error('ILEGIBLE');
+  const err = new Error('ILEGIBLE'); err.detail = 'read ' + start + '-' + end + ' ' + last; throw err;
 }
 function putDirect(url, file, start, end, buf, onBytes) {
   return new Promise((ok, ko) => {
@@ -201,7 +203,7 @@ function putDirect(url, file, start, end, buf, onBytes) {
       } else if (xhr.status === 308) {
         const range = xhr.getResponseHeader('Range');
         ok({ done: false, next: range ? parseInt(range.split('-')[1], 10) + 1 : null });
-      } else ko({ status: xhr.status });
+      } else ko({ status: xhr.status, body: String(xhr.responseText || '').replace(/\s+/g, ' ').slice(0, 80) });
     };
     xhr.onerror = () => ko({ status: 0 });
     xhr.ontimeout = () => ko({ status: 0 });
@@ -251,12 +253,16 @@ async function uploadFile(file, batchId, onBytes) {
     saveResume(key, up);
   }
   let fails = 0, directFails = 0, restarted = false;
+  const trail = [];   // detalles técnicos de los fallos (se muestran solo si algo sale mal)
+  file.__trail = trail;
   while (!result) {
     const chunk = mode === 'direct' ? CHUNK_DIRECT : CHUNK_PROXY;
     const end = Math.min(offset + chunk, file.size);
     // En directo se envía el trozo tal cual (algunos móviles no dejan "leerlo" pero sí enviarlo).
     // Por el servidor hay que leerlo: si el móvil no deja, ILEGIBLE → este archivo no se puede enviar.
-    const buf = mode === 'direct' ? file.slice(offset, end) : await readChunk(file, offset, end);
+    let buf;
+    try { buf = mode === 'direct' ? file.slice(offset, end) : await readChunk(file, offset, end); }
+    catch (e) { trail.push('R:' + (e.detail || e.message)); throw e; }
     try {
       const res = mode === 'direct'
         ? await putDirect(up.url, file, offset, end, buf, onBytes)
@@ -272,6 +278,7 @@ async function uploadFile(file, batchId, onBytes) {
       onBytes(offset);
     } catch (e) {
       const http = e && e.status !== undefined ? e.status : null;
+      trail.push((mode === 'direct' ? 'D' : 'P') + '@' + Math.round(offset / 1048576) + 'MB:' + (http !== null ? 'http' + http + (e.body ? ' ' + e.body : '') : String((e && e.message) || e).slice(0, 40)));
       const code = http !== null ? 'RED' : errCode(e);
       if (FATAL.has(code)) throw e;
       fails++; window.__stats.retries++;
@@ -380,6 +387,7 @@ async function sendAll() {
   const dupText = dups.length ? (dups.length === 1 ? ' 1 archivo ya lo tenía Cécile y no se ha vuelto a enviar.' : ' ' + dups.length + ' archivos ya los tenía Cécile y no se han vuelto a enviar.') : '';
   if (stop) {
     $('err-text').textContent = (sent ? 'Se han enviado ' + sent + ' de ' + n + '. ' : '') + MESSAGES[stop];
+    $('err-tech').textContent = '';
     files = failed.map(x => x.file).concat(files.slice(stopAt));
     show('s-err');
   } else if (failed.length) {
@@ -389,6 +397,7 @@ async function sendAll() {
       (failed.length === 1 ? 'Este archivo no se ha podido enviar: ' : 'Estos archivos no se han podido enviar: ') + names + '. ' +
       (unreadable ? MESSAGES.ILEGIBLE : 'Pulsa «Volver a intentar» para enviarlos otra vez.') + dupText;
     files = failed.map(x => x.file);
+    $('err-tech').textContent = 'Detalles técnicos: ' + failed.map(x => x.file.name + ' [' + x.reason + '] ' + ((x.file.__trail || []).join(' › '))).join(' ‖ ') + ' · ' + ((navigator.userAgent.match(/Android [\d.]+|Chrome\/\d+/g) || []).join(' '));
     show('s-err');
   } else {
     $('pct').textContent = '100 %'; $('bar').style.width = '100%';
