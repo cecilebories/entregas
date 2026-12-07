@@ -32,6 +32,8 @@ async function test(files, label) {
     };
     await t('leer 1 KB', async () => (await f.slice(0, 1024).arrayBuffer()).byteLength);
     await t('leer 1 MB', async () => (await f.slice(0, 1024 * 1024).arrayBuffer()).byteLength);
+    await t('leer 16 MB', async () => (await f.slice(0, 16 * 1024 * 1024).arrayBuffer()).byteLength);
+    await t('leer todo', async () => (await f.arrayBuffer()).byteLength);
     await t('leer final', async () => (await f.slice(Math.max(0, f.size - 1024)).arrayBuffer()).byteLength);
     await t('FileReader 1 KB', () => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.byteLength); r.onerror = () => ko(r.error); r.readAsArrayBuffer(f.slice(0, 1024)); }));
   }
