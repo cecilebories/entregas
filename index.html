@@ -44,6 +44,7 @@
   <!-- CARGANDO -->
   <section id="s-load">
     <p class="lead">Cargando…</p>
+    <p class="hint" id="load-slow" hidden>Conectando con Google… a veces tarda hasta un minuto. No cierres la página: funciona.</p>
   </section>
 
   <!-- ENLACE NO VÁLIDO -->
@@ -249,6 +250,15 @@ function startSession(file, batchId) {
   return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size }, location.origin, batchId));
 }
 
+/* ---------- mensajes de espera (para que nadie piense que no funciona) ---------- */
+let baseStatus = '';
+const WAIT = {
+  resume: 'Recuperando el envío donde se quedó… puede tardar hasta un minuto. No toques nada: funciona.',
+  start: 'Preparando el envío… puede tardar unos segundos.',
+  finish: 'Comprobando que ha llegado bien…',
+};
+function say(t) { $('status').textContent = t; }
+
 /* ---------- subida de un archivo completo ---------- */
 async function uploadFile(file, batchId, onBytes) {
   const t0 = Date.now();
@@ -257,6 +267,7 @@ async function uploadFile(file, batchId, onBytes) {
   const key = resumeKey(file);
   let up = loadResume(key), offset = 0, result = null;
   if (up) {
+    say(WAIT.resume);
     try {
       const st = await withRetry(() => runFast('uploadStatus', CFG.code, up.uploadId));
       if (st.done) result = st; else offset = st.next;
@@ -265,10 +276,12 @@ async function uploadFile(file, batchId, onBytes) {
     } catch (e) { up = null; clearResume(key); }
   }
   if (!up) {
+    say(WAIT.start);
     up = await startSession(file, batchId);
     if (up.duplicate) return 'dup';      // Cécile ya tiene este archivo: no se vuelve a subir
     saveResume(key, up);
   }
+  say(baseStatus);
   let fails = 0, directFails = 0, restarted = false;
   const trail = [];   // detalles técnicos de los fallos (se muestran solo si algo sale mal)
   file.__trail = trail;
@@ -289,6 +302,7 @@ async function uploadFile(file, batchId, onBytes) {
         ? await putDirect(up.url, file, offset, end, buf, onBytes)
         : await putProxy(up, offset, end, buf, onBytes);
       window.__stats.chunks++;
+      if (fails) say(baseStatus);
       fails = 0; directFails = 0;
       if (res.done) { result = res; break; }
       if (res.next === null) {           // el navegador no puede leer hasta dónde llegó: preguntamos al servidor
@@ -328,7 +342,7 @@ async function uploadFile(file, batchId, onBytes) {
         }
       }
       if (fails > MAX_RETRIES) { e.http = http; throw e; }
-      $('status').textContent = 'Conexión inestable… reintentando (' + fails + ')';
+      say('Conexión inestable… reintentando (' + fails + '). No toques nada: seguirá sola.');
       await waitOnline();
       await sleep(Math.min(30000, 1000 * 2 ** Math.min(fails, 5)));
       try {
@@ -341,6 +355,7 @@ async function uploadFile(file, batchId, onBytes) {
       }
     }
   }
+  say(WAIT.finish);
   await withRetry(() => run('finishUpload', CFG.code, up.uploadId, result.fileId, batchId));
   clearResume(key);
   window.__stats.files.push({ name: file.name, size: file.size, seconds: Math.round((Date.now() - t0) / 1000), mode: mode });
@@ -384,7 +399,8 @@ async function sendAll() {
   const failed = [], dups = [];
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    $('status').textContent = files.length > 1 ? 'Archivo ' + (i + 1) + ' de ' + files.length : 'Enviando tu archivo…';
+    baseStatus = files.length > 1 ? 'Archivo ' + (i + 1) + ' de ' + files.length : 'Enviando tu archivo…';
+    say(baseStatus);
     try {
       const r = await uploadFile(f, batchId, b => {
         const p = Math.min(99, Math.floor(((doneBytes + b) / total) * 100));
@@ -456,9 +472,12 @@ document.addEventListener('visibilitychange', async () => {
 /* ---------- inicio: comprobar el enlace ---------- */
 async function init() {
   show('s-load');
+  $('load-slow').hidden = true;
+  const slow = setTimeout(() => { $('load-slow').hidden = false; }, 5000);
   if (!/^[a-f0-9]{64}$/.test(CODE)) { show('s-bad'); return; }
   try {
     const c = await withRetry(() => runFast('getConfig', CODE));
+    clearTimeout(slow);
     Object.assign(CFG, c);
     ALLOWED = new Set([].concat(CFG.imageExt, CFG.videoExt));
     $('hello').textContent = 'Hola, ' + CFG.name + ' 👋';
