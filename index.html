@@ -72,7 +72,7 @@
     <div class="big" id="pct">0 %</div>
     <div class="bar"><div id="bar"></div></div>
     <div class="status" id="status">Preparando…</div>
-    <div class="hint">⚠️ Deja esta página abierta y el móvil desbloqueado hasta que termine.<br>Si se corta internet, espera: seguirá sola cuando vuelva la conexión.<br>Si se cierra la página, vuelve a abrir el enlace y elige los mismos archivos: seguirá donde se quedó.</div>
+    <div class="hint">⚠️ No cambies de aplicación (WhatsApp, cámara…) ni bloquees el móvil hasta que termine: el móvil puede cortar el envío.<br>Si se corta internet, espera: seguirá sola cuando vuelva la conexión.<br>Si se cierra la página, vuelve a abrir el enlace y elige los mismos archivos: seguirá donde se quedó.</div>
   </section>
 
   <!-- PASO 3: terminado -->
@@ -176,10 +176,10 @@ async function runFast(fn, ...args) {
 }
 function errCode(e) {
   const m = String((e && e.message) || e || '');
-  const k = ['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'EXPIRADO', 'ARCHIVO_VACIO', 'ILEGIBLE'].find(c => m.indexOf(c) !== -1);
+  const k = ['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'EXPIRADO', 'ARCHIVO_VACIO', 'ILEGIBLE', 'ACCESO_PERDIDO'].find(c => m.indexOf(c) !== -1);
   return k || 'RED';
 }
-const FATAL = new Set(['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'ARCHIVO_VACIO', 'ILEGIBLE']);
+const FATAL = new Set(['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'ARCHIVO_VACIO', 'ILEGIBLE', 'ACCESO_PERDIDO']);
 const MESSAGES = {
   ENLACE_NO_VALIDO: 'Este enlace ya no está activo. Pide a Cécile un enlace nuevo.',
   LIMITE_DIARIO: 'Hoy ya se ha llegado al máximo de archivos. Prueba mañana o avisa a Cécile.',
@@ -188,6 +188,7 @@ const MESSAGES = {
   ARCHIVO_VACIO: 'Un archivo está vacío.',
   RED: 'Parece que se ha cortado internet. Comprueba tu conexión y pulsa «Volver a intentar»: seguirá donde se quedó.',
   EXPIRADO: 'La subida ha tardado demasiado. Pulsa «Volver a intentar».',
+  ACCESO_PERDIDO: 'Al salir de esta página, el móvil ha cortado el acceso a los archivos. No se ha perdido nada: pulsa el botón, elige otra vez los mismos archivos y pulsa «Enviar». Seguirá donde se quedó y lo que ya llegó no se vuelve a enviar.',
   ILEGIBLE: 'El móvil no deja leer este archivo (puede que solo esté en la nube). Ábrelo antes en la galería para que se descargue al móvil, vuelve a abrir este enlace y elígelo otra vez.',
 };
 
@@ -201,6 +202,11 @@ async function readChunk(file, start, end) {
     catch (e) { last = ((e && e.name) || '') + ' ' + ((e && e.message) || '').slice(0, 60); await sleep(1500); }
   }
   const err = new Error('ILEGIBLE'); err.detail = 'read ' + start + '-' + end + ' ' + last; throw err;
+}
+// ¿El móvil sigue dejando leer el archivo? (Android a veces corta el acceso al cambiar de aplicación)
+async function canRead(file, at) {
+  const o = Math.max(0, Math.min(at, file.size - 1));
+  try { await file.slice(o, o + 1).arrayBuffer(); return true; } catch (e) { return false; }
 }
 function putDirect(url, file, start, end, buf, onBytes) {
   return new Promise((ok, ko) => {
@@ -273,7 +279,11 @@ async function uploadFile(file, batchId, onBytes) {
     // Por el servidor hay que leerlo: si el móvil no deja, ILEGIBLE → este archivo no se puede enviar.
     let buf;
     try { buf = mode === 'direct' ? file.slice(offset, end) : await readChunk(file, offset, end); }
-    catch (e) { trail.push('R:' + (e.detail || e.message)); throw e; }
+    catch (e) {
+      trail.push('R:' + (e.detail || e.message));
+      if (offset > 0 || window.__hiddenSinceStart) throw new Error('ACCESO_PERDIDO');
+      throw e;
+    }
     try {
       const res = mode === 'direct'
         ? await putDirect(up.url, file, offset, end, buf, onBytes)
@@ -292,6 +302,7 @@ async function uploadFile(file, batchId, onBytes) {
       trail.push((mode === 'direct' ? 'D' : 'P') + '@' + Math.round(offset / 1048576) + 'MB:' + (http !== null ? 'http' + http + (e.body ? ' ' + e.body : '') : String((e && e.message) || e).slice(0, 40)));
       const code = http !== null ? 'RED' : errCode(e);
       if (FATAL.has(code)) throw e;
+      if (http === 0 && !(await canRead(file, offset))) { trail.push('acceso perdido'); throw new Error('ACCESO_PERDIDO'); }
       fails++; window.__stats.retries++;
       if (mode === 'direct' && http !== null) {
         // La sesión de Google ya no existe: empezamos este archivo de nuevo (una sola vez).
@@ -358,11 +369,12 @@ async function withRetry(fn) {
 function show(id) { ['s-load', 's-bad', 's-pick', 's-up', 's-done', 's-err'].forEach(s => $(s).hidden = s !== id); window.scrollTo(0, 0); }
 
 // Errores que paran todo el envío (los demás solo afectan a un archivo: seguimos con los siguientes).
-const STOP_ALL = new Set(['ENLACE_NO_VALIDO', 'LIMITE_DIARIO']);
+const STOP_ALL = new Set(['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'ACCESO_PERDIDO']);
 
 async function sendAll() {
   if (!files.length || uploading) return;
   uploading = true;
+  window.__hiddenSinceStart = false;
   show('s-up');
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   const total = files.reduce((a, f) => a + f.size, 0);
@@ -398,8 +410,9 @@ async function sendAll() {
   const dupText = dups.length ? (dups.length === 1 ? ' 1 archivo ya lo tenía Cécile y no se ha vuelto a enviar.' : ' ' + dups.length + ' archivos ya los tenía Cécile y no se han vuelto a enviar.') : '';
   if (stop) {
     $('err-text').textContent = (sent ? 'Se han enviado ' + sent + ' de ' + n + '. ' : '') + MESSAGES[stop];
-    $('err-tech').textContent = '';
+    $('err-tech').textContent = stop === 'ACCESO_PERDIDO' ? 'Detalles técnicos: ' + ((files[stopAt] && files[stopAt].__trail) || []).join(' › ') : '';
     files = failed.map(x => x.file).concat(files.slice(stopAt));
+    if (stop === 'ACCESO_PERDIDO') { files = []; repick = true; $('retry').textContent = 'Elegir otra vez los archivos'; }
     show('s-err');
   } else if (failed.length) {
     const names = failed.map(x => x.file.name).join(', ');
@@ -419,13 +432,22 @@ async function sendAll() {
   }
 }
 $('send').addEventListener('click', sendAll);
-$('retry').addEventListener('click', () => { if (!CFG.name) init(); else if (files.length) sendAll(); else show('s-pick'); });
+let repick = false;
+$('retry').addEventListener('click', () => {
+  if (repick) {   // el móvil cortó el acceso: hay que volver a elegir los archivos (seguirá donde se quedó)
+    repick = false; $('retry').textContent = 'Volver a intentar';
+    $('file').value = ''; $('list').innerHTML = ''; $('send').disabled = true; $('send').textContent = 'Enviar';
+    show('s-pick'); $('file').click(); return;
+  }
+  if (!CFG.name) init(); else if (files.length) sendAll(); else show('s-pick');
+});
 $('again').addEventListener('click', () => {
   files = []; $('file').value = ''; $('list').innerHTML = ''; $('send').disabled = true; $('send').textContent = 'Enviar';
   show('s-pick');
 });
 window.addEventListener('beforeunload', e => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', async () => {
+  if (uploading && document.visibilityState === 'hidden') window.__hiddenSinceStart = true;
   if (uploading && document.visibilityState === 'visible' && navigator.wakeLock && !wakeLock) {
     try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
