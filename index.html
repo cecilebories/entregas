@@ -167,6 +167,13 @@ async function run(fn, ...args) {
   return data.result;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Para la carga inicial: si Google tarda, lanzamos otra petición igual en paralelo y nos quedamos con la primera respuesta.
+async function runFast(fn, ...args) {
+  const tries = [run(fn, ...args)];
+  const second = sleep(4000).then(() => { tries.push(run(fn, ...args)); return tries[1]; });
+  try { return await Promise.any([tries[0], second]); }
+  catch (e) { throw (e.errors && e.errors[0]) || e; }
+}
 function errCode(e) {
   const m = String((e && e.message) || e || '');
   const k = ['ENLACE_NO_VALIDO', 'LIMITE_DIARIO', 'TIPO_NO_PERMITIDO', 'DEMASIADO_GRANDE', 'EXPIRADO', 'ARCHIVO_VACIO', 'ILEGIBLE'].find(c => m.indexOf(c) !== -1);
@@ -429,7 +436,7 @@ async function init() {
   show('s-load');
   if (!/^[a-f0-9]{64}$/.test(CODE)) { show('s-bad'); return; }
   try {
-    const c = await withRetry(() => run('getConfig', CODE));
+    const c = await withRetry(() => runFast('getConfig', CODE));
     Object.assign(CFG, c);
     ALLOWED = new Set([].concat(CFG.imageExt, CFG.videoExt));
     $('hello').textContent = 'Hola, ' + CFG.name + ' 👋';
