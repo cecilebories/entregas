@@ -258,7 +258,7 @@ async function uploadFile(file, batchId, onBytes) {
   let up = loadResume(key), offset = 0, result = null;
   if (up) {
     try {
-      const st = await run('uploadStatus', CFG.code, up.uploadId);
+      const st = await withRetry(() => runFast('uploadStatus', CFG.code, up.uploadId));
       if (st.done) result = st; else offset = st.next;
       window.__stats.resumedFrom = offset;
       onBytes(offset);
@@ -358,7 +358,7 @@ async function withRetry(fn) {
   for (let i = 0; ; i++) {
     try { return await fn(); }
     catch (e) {
-      if (FATAL.has(errCode(e)) || i >= 5) throw e;
+      if (FATAL.has(errCode(e)) || errCode(e) === 'EXPIRADO' || i >= 5) throw e;
       await waitOnline();
       await sleep(1500 * (i + 1));
     }
