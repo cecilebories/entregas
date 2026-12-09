@@ -214,7 +214,12 @@ function putDirect(url, file, start, end, buf, onBytes) {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url, true);
     xhr.setRequestHeader('Content-Range', 'bytes ' + start + '-' + (end - 1) + '/' + file.size);
-    xhr.upload.onprogress = ev => onBytes(start + ev.loaded);
+    // Vigilancia: si no avanza nada en 30 s, cortamos y se vuelve a intentar (antes podía quedarse parado 10 min).
+    let last = Date.now();
+    const watch = setInterval(() => { if (Date.now() - last > 30000) { clearInterval(watch); xhr.__stalled = true; xhr.abort(); } }, 5000);
+    xhr.upload.onprogress = ev => { last = Date.now(); onBytes(start + ev.loaded); };
+    xhr.onloadend = () => clearInterval(watch);
+    xhr.onabort = () => ko({ status: 0, body: xhr.__stalled ? 'parado 30s' : 'abort' });
     xhr.onload = () => {
       if (xhr.status === 200 || xhr.status === 201) {
         try { ok({ done: true, fileId: JSON.parse(xhr.responseText).id }); } catch (e) { ko({ status: xhr.status }); }
