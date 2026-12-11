@@ -138,7 +138,7 @@ function updateSend() { $('send').disabled = !files.length || (needCity() && !CI
 function setupUI(ui) {
   ui = ui || {};
   const h = $('hello'); h.textContent = 'Hello, hello ';
-  const em = document.createElement('em'); em.textContent = ui.hello || CFG.name; h.appendChild(em);
+  const em = document.createElement('em'); em.textContent = ui.hello || CFG.name; h.appendChild(em); h.appendChild(document.createTextNode(' \u{1F917}'));
   if (ui.notePh) $('note').placeholder = ui.notePh;
   if (ui.noteHelp) $('note-help').textContent = ui.noteHelp;
   const box = $('cities'); box.innerHTML = ''; CITY = '';
