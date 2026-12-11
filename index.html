@@ -255,6 +255,12 @@ function startSession(file, batchId) {
   return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size }, location.origin, batchId));
 }
 
+/* iPhone/iPad: en «Archivos» (Google Drive, iCloud…) los vídeos salen en gris si solo se acepta "video/*".
+   Añadimos las extensiones solo en iOS, para no cambiar nada en Android, que ya funciona. */
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  $('file').setAttribute('accept', 'image/*,video/*,.mp4,.mov,.m4v,.3gp,.webm,.avi,.mkv,.hevc,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,.dng');
+}
+
 /* ---------- mensajes de espera (para que nadie piense que no funciona) ---------- */
 let baseStatus = '';
 const WAIT = {
