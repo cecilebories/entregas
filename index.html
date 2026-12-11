@@ -274,7 +274,11 @@ async function uploadFile(file, batchId, onBytes) {
   if (up) {
     say(WAIT.resume);
     try {
-      const st = await withRetry(() => runFast('uploadStatus', CFG.code, up.uploadId));
+      let st = null;
+      for (let t = 0; !st; t++) {
+        try { st = await withRetry(() => runFast('uploadStatus', CFG.code, up.uploadId)); }
+        catch (e) { if (errCode(e) === 'EXPIRADO' || FATAL.has(errCode(e)) || t >= 3) throw e; await new Promise(r => setTimeout(r, 5000)); }
+      }
       if (st.done) result = st; else offset = st.next;
       window.__stats.resumedFrom = offset;
       onBytes(offset);
@@ -367,7 +371,7 @@ async function uploadFile(file, batchId, onBytes) {
   return 'ok';
 }
 /* Memoria de subidas a medias (en el propio móvil, 5 horas) */
-function resumeKey(f) { return 'ec_up_' + CFG.code.slice(0, 12) + '_' + f.name + '_' + f.size + '_' + (f.lastModified || 0); }
+function resumeKey(f) { return 'ec_up_' + CFG.code.slice(0, 12) + '_' + f.name + '_' + f.size; }
 function loadResume(k) {
   try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && Date.now() - v.ts < 5 * 3600 * 1000 ? v : null; } catch (e) { return null; }
 }
