@@ -32,6 +32,10 @@
   ul.files li.bad span.s { color:var(--err); }
   .bar { height:18px; background:#ebe6dc; border-radius:99px; overflow:hidden; margin:8px 0 14px; }
   .bar > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .note { display:block; font-size:17px; font-weight:600; margin:0 0 20px; }
+  .note span, .note small { font-weight:400; color:var(--soft); }
+  .note small { display:block; font-size:15px; margin-top:6px; }
+  .note input { display:block; width:100%; box-sizing:border-box; margin-top:8px; padding:14px; font-size:18px; border:1px solid var(--line); border-radius:12px; background:#fff; }
   .logo { display:block; width:48px; height:48px; margin:0 0 18px; }
   .big { font-size:40px; font-weight:700; margin:6px 0; }
   .status { font-size:19px; line-height:1.45; }
@@ -70,6 +74,10 @@
     <p id="pick-err" class="msg-err" hidden></p>
     <p class="hint" id="ios-tip" hidden>¿Tu vídeo está en Google Drive y sale en gris? Ábrelo en la app de Google Drive, toca <b>⋮</b> › <b>Enviar una copia</b> › <b>Guardar vídeo</b>. Después vuelve aquí y elígelo desde tus fotos.</p>
     <ul id="list" class="files"></ul>
+    <label class="note" for="note">Nota <span>(opcional)</span>
+      <input id="note" type="text" maxlength="80" autocomplete="off" placeholder="Ej.: Noémie, balayage rubio">
+      <small>Nombre de la clienta o del trabajo. Me ayuda a clasificar.</small>
+    </label>
     <button id="send" class="btn btn-main" disabled>Enviar</button>
   </section>
 
@@ -265,7 +273,7 @@ async function waitOnline() {
   while (!navigator.onLine) await sleep(2000);
 }
 function startSession(file, batchId) {
-  return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size }, location.origin, batchId));
+  return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size, note: $('note').value.trim().slice(0, 80) }, location.origin, batchId));
 }
 
 /* iPhone/iPad: los vídeos guardados en Google Drive salen en gris en «Archivos» → explicamos qué hacer. */
@@ -486,6 +494,7 @@ $('retry').addEventListener('click', () => {
   if (!CFG.name) init(); else if (files.length) sendAll(); else show('s-pick');
 });
 $('again').addEventListener('click', () => {
+  $('note').value = '';
   files = []; $('file').value = ''; $('list').innerHTML = ''; $('send').disabled = true; $('send').textContent = 'Enviar';
   show('s-pick');
 });
