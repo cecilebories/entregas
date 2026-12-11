@@ -63,6 +63,7 @@
     </label>
     <input id="file" type="file" multiple accept="image/*,video/*">
     <p id="pick-err" class="msg-err" hidden></p>
+    <p class="hint" id="ios-tip" hidden>¿Tu vídeo está en Google Drive y sale en gris? Ábrelo en la app de Google Drive, toca <b>⋮</b> › <b>Enviar una copia</b> › <b>Guardar vídeo</b>. Después vuelve aquí y elígelo desde tus fotos.</p>
     <ul id="list" class="files"></ul>
     <button id="send" class="btn btn-main" disabled>Enviar</button>
   </section>
@@ -255,10 +256,9 @@ function startSession(file, batchId) {
   return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size }, location.origin, batchId));
 }
 
-/* iPhone/iPad: en «Archivos» (Google Drive, iCloud…) los vídeos salen en gris si solo se acepta "video/*".
-   Añadimos las extensiones solo en iOS, para no cambiar nada en Android, que ya funciona. */
+/* iPhone/iPad: los vídeos guardados en Google Drive salen en gris en «Archivos» → explicamos qué hacer. */
 if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
-  $('file').setAttribute('accept', 'image/*,video/*,.mp4,.mov,.m4v,.3gp,.webm,.avi,.mkv,.hevc,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,.dng');
+  $('ios-tip').hidden = false;
 }
 
 /* ---------- mensajes de espera (para que nadie piense que no funciona) ---------- */
