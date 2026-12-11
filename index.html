@@ -14,6 +14,13 @@
   html,body { margin:0; background:var(--bg); color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
   main { max-width:520px; margin:0 auto; padding:32px 20px 48px; }
+  @font-face { font-family:'Playfair Display'; font-style:normal; font-weight:700; font-display:swap; src:url(fonts/playfair-700.woff2) format('woff2'); }
+  @font-face { font-family:'Playfair Display'; font-style:italic; font-weight:700; font-display:swap; src:url(fonts/playfair-700-italic.woff2) format('woff2'); }
+  h1#hello { font-family:'Playfair Display', Georgia, serif; font-weight:700; font-size:38px; line-height:1.1; letter-spacing:-.08em; word-spacing:.08em; }
+  h1#hello em { font-style:italic; }
+  .cities { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0 20px; }
+  .cities button { padding:14px 8px; font-size:17px; border:1px solid var(--line); border-radius:12px; background:#fff; color:inherit; cursor:pointer; }
+  .cities button.on { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
   h1 { font-size:30px; line-height:1.2; margin:0 0 10px; letter-spacing:-.01em; }
   p.lead { font-size:19px; line-height:1.45; color:var(--soft); margin:0 0 28px; }
   .btn { display:block; width:100%; border:0; border-radius:16px; padding:22px 20px; font-size:21px; font-weight:600;
@@ -74,9 +81,13 @@
     <p id="pick-err" class="msg-err" hidden></p>
     <p class="hint" id="ios-tip" hidden>¿Tu vídeo está en Google Drive y sale en gris? Ábrelo en la app de Google Drive, toca <b>⋮</b> › <b>Enviar una copia</b> › <b>Guardar vídeo</b>. Después vuelve aquí y elígelo desde tus fotos.</p>
     <ul id="list" class="files"></ul>
+    <div id="city-box" hidden>
+      <div class="note">¿En qué salón se ha hecho?</div>
+      <div id="cities" class="cities"></div>
+    </div>
     <label class="note" for="note">Nota <span>(opcional)</span>
-      <input id="note" type="text" maxlength="80" autocomplete="off" placeholder="Ej.: Noémie, balayage rubio">
-      <small>Nombre de la clienta o del trabajo. Me ayuda a clasificar. Si son de varias clientas, haz un envío para cada una.</small>
+      <input id="note" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: Pepita, balayage rubio">
+      <small id="note-help">Nombre del tratamiento o del trabajo y/o nombre de la clienta. Me ayuda a clasificar. Si son de varias clientas, haz un envío para cada una.</small>
     </label>
     <button id="send" class="btn btn-main" disabled>Enviar</button>
   </section>
@@ -121,6 +132,23 @@ let uploading = false;
 window.__stats = { chunks: 0, retries: 0, switchedToProxy: false, files: [] };
 
 const $ = id => document.getElementById(id);
+let CITY = '';
+function needCity() { return !!(CFG.ui && CFG.ui.cities && CFG.ui.cities.length); }
+function updateSend() { $('send').disabled = !files.length || (needCity() && !CITY); }
+function setupUI(ui) {
+  ui = ui || {};
+  const h = $('hello'); h.textContent = 'Hello, hello ';
+  const em = document.createElement('em'); em.textContent = ui.hello || CFG.name; h.appendChild(em);
+  if (ui.notePh) $('note').placeholder = ui.notePh;
+  if (ui.noteHelp) $('note-help').textContent = ui.noteHelp;
+  const box = $('cities'); box.innerHTML = ''; CITY = '';
+  (ui.cities || []).forEach(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = c;
+    b.addEventListener('click', () => { CITY = c; [...box.children].forEach(x => x.classList.toggle('on', x === b)); updateSend(); });
+    box.appendChild(b);
+  });
+  $('city-box').hidden = !(ui.cities && ui.cities.length);
+}
 const WHATSAPP = '34604906977';   // WhatsApp profesional de Cécile
 function setHelp(name) {
   const msg = 'Hola Cécile, tengo un problema técnico con el cargador de archivos' + (name ? ' (cuenta: ' + name + ')' : '') + '.';
@@ -161,7 +189,7 @@ $('file').addEventListener('change', e => {
   if (picked.length && files.length < picked.length) err.push('Algunos archivos no se enviarán (marcados en rojo).');
   $('pick-err').textContent = err.join(' ');
   $('pick-err').hidden = !err.length;
-  $('send').disabled = !files.length;
+  updateSend();
   $('send').textContent = files.length ? 'Enviar ' + files.length + (files.length === 1 ? ' archivo' : ' archivos') : 'Enviar';
 });
 
@@ -273,7 +301,7 @@ async function waitOnline() {
   while (!navigator.onLine) await sleep(2000);
 }
 function startSession(file, batchId) {
-  return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size, note: $('note').value.trim().slice(0, 80) }, location.origin, batchId));
+  return withRetry(() => run('startUpload', CFG.code, { name: file.name, type: file.type, size: file.size, note: $('note').value.trim().slice(0, 60), city: CITY }, location.origin, batchId));
 }
 
 /* iPhone/iPad: los vídeos guardados en Google Drive salen en gris en «Archivos» → explicamos qué hacer. */
@@ -494,7 +522,7 @@ $('retry').addEventListener('click', () => {
   if (!CFG.name) init(); else if (files.length) sendAll(); else show('s-pick');
 });
 $('again').addEventListener('click', () => {
-  $('note').value = '';
+  $('note').value = ''; CITY = ''; [...$('cities').children].forEach(x => x.classList.remove('on'));
   files = []; $('file').value = ''; $('list').innerHTML = ''; $('send').disabled = true; $('send').textContent = 'Enviar';
   show('s-pick');
 });
@@ -518,7 +546,7 @@ async function init() {
     Object.assign(CFG, c);
     setHelp(c.name);
     ALLOWED = new Set([].concat(CFG.imageExt, CFG.videoExt));
-    $('hello').textContent = 'Hola, ' + CFG.name + ' 👋';
+    setupUI(c.ui);
     show('s-pick');
   } catch (e) {
     if (errCode(e) === 'ENLACE_NO_VALIDO') { show('s-bad'); return; }
