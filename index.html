@@ -6,6 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Enviar fotos y vídeos a Cécile</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <style>
   :root { --ink:#1f1d1a; --soft:#6b665e; --line:#e6e1d8; --bg:#faf8f4; --accent:#1f1d1a; --ok:#2e7d4f; --err:#b3261e; }
   * { box-sizing:border-box; }
@@ -30,6 +32,7 @@
   ul.files li.bad span.s { color:var(--err); }
   .bar { height:18px; background:#ebe6dc; border-radius:99px; overflow:hidden; margin:8px 0 14px; }
   .bar > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .logo { display:block; width:48px; height:48px; margin:0 0 18px; }
   .big { font-size:40px; font-weight:700; margin:6px 0; }
   .status { font-size:19px; line-height:1.45; }
   .help { display:block; margin-top:40px; padding:14px 16px; text-align:center; font-size:17px; color:var(--soft); border:1px solid var(--line); border-radius:12px; text-decoration:none; }
@@ -42,6 +45,7 @@
 </head>
 <body>
 <main>
+  <img class="logo" src="logo.png" alt="" width="48" height="48">
   <!-- CARGANDO -->
   <section id="s-load">
     <p class="lead">Cargando…</p>
