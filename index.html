@@ -32,6 +32,7 @@
   .bar > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
   .big { font-size:40px; font-weight:700; margin:6px 0; }
   .status { font-size:19px; line-height:1.45; }
+  .help { display:block; margin-top:40px; padding:14px 16px; text-align:center; font-size:17px; color:var(--soft); border:1px solid var(--line); border-radius:12px; text-decoration:none; }
   .hint { font-size:17px; color:var(--soft); line-height:1.45; margin-top:18px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
   .done { text-align:center; padding-top:20px; }
   .done .check { width:96px; height:96px; border-radius:50%; background:var(--ok); color:#fff; font-size:56px; line-height:96px; margin:0 auto 20px; }
@@ -92,6 +93,7 @@
     <p id="err-tech" style="font-size:12px;color:#888;word-break:break-all"></p>
     <button id="retry" class="btn btn-main">Volver a intentar</button>
   </section>
+  <a id="help" class="help" href="#" target="_blank" rel="noopener">💬 ¿Algún problema? Escríbeme por WhatsApp</a>
 </main>
 
 <script>
@@ -107,6 +109,12 @@ let uploading = false;
 window.__stats = { chunks: 0, retries: 0, switchedToProxy: false, files: [] };
 
 const $ = id => document.getElementById(id);
+const WHATSAPP = '34604906977';   // WhatsApp profesional de Cécile
+function setHelp(name) {
+  const msg = 'Hola Cécile, tengo un problema técnico con el cargador de archivos' + (name ? ' (cuenta: ' + name + ')' : '') + '.';
+  $('help').href = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(msg);
+}
+setHelp('');
 
 /* ---------- elegir archivos ---------- */
 let ALLOWED = new Set();
@@ -495,6 +503,7 @@ async function init() {
     const c = await withRetry(() => runFast('getConfig', CODE));
     clearTimeout(slow);
     Object.assign(CFG, c);
+    setHelp(c.name);
     ALLOWED = new Set([].concat(CFG.imageExt, CFG.videoExt));
     $('hello').textContent = 'Hola, ' + CFG.name + ' 👋';
     show('s-pick');
