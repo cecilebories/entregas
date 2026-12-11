@@ -405,6 +405,7 @@ async function sendAll() {
   if (!files.length || uploading) return;
   uploading = true;
   window.__hiddenSinceStart = false;
+  $('pct').textContent = '0 %'; $('bar').style.width = '0%'; $('status').textContent = 'Preparando…';   // nada del envío anterior
   show('s-up');
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   const total = files.reduce((a, f) => a + f.size, 0);
